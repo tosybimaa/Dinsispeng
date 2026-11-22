@@ -196,7 +196,7 @@ nav#tree, .tabpane { scrollbar-width: thin; scrollbar-color: rgba(24,26,34,0.18)
   <header id="top" class="card">
     <div class="brand">
       <div class="mark" aria-hidden="true"></div>
-      <div><h1>LVIT-10</h1><p>Sensor level air induktif dengan inti pada pelampung, 0–10 cm. Dibangun dari sketsa tangan, dengan fisika yang sudah diperbaiki.</p></div>
+      <div><h1>LVIT-10</h1><p>Sensor level air LVDT dua kumparan dengan inti ferit pada pelampung, NE555, penyearah presisi, dan penguat diferensial.</p></div>
     </div>
     <div class="readouts" aria-live="off">
       <div class="ro"><b>Level aktual</b><span id="roTrue">–</span></div>
@@ -226,6 +226,8 @@ nav#tree, .tabpane { scrollbar-width: thin; scrollbar-color: rgba(24,26,34,0.18)
     <button class="btn" id="bLabels" type="button" aria-pressed="true">Label</button>
     <button class="btn" id="bRot" type="button" aria-pressed="false">Putar</button>
     <button class="btn" id="bView" type="button">Atur ulang tampilan</button>
+    <button class="btn primary" id="bCirc" type="button">Skema rangkaian</button>
+    <button class="btn primary" id="bWind" type="button">Proses lilitan</button>
   </div>
 
   <section id="panel" class="card" aria-label="Analisis">
@@ -650,8 +652,13 @@ part('tube', { asm: 'col', home: [TX, 0, TZ], ex: [0, 4, -9], shell: true }, g =
   waterTube.renderOrder = 1;
 });
 part('coil', { asm: 'col', home: [TX, 0, TZ], ex: [9, 0, 3] }, g => {
-  add(g, new THREE.TubeGeometry(new Helix(1.6143, Y_COIL, 14.5, D.N), D.N * 14, 0.0135, 4, false), MAT.copper, [0, 0, 0], [0, 0, 0], { noEdge: true });
-  add(g, cyl(1.606, 1.606, 13, 64, true), MAT.copper, [0, 8, 0], [0, 0, 0], { noEdge: true });
+  // LVDT dua kumparan: bawah (P1+S1) dan atas (P2+S2); primer di dalam, sekunder di luar
+  for (const [y0, y1] of [[Y_COIL, Y_COIL + 6.5], [Y_COIL + 10.5, Y_COIL + 17]]) {
+    const n = 150;
+    add(g, new THREE.TubeGeometry(new Helix(1.6143, y0, y1, n), n * 14, 0.0135, 4, false), MAT.copper, [0, 0, 0], [0, 0, 0], { noEdge: true });
+    add(g, new THREE.TubeGeometry(new Helix(1.66, y0 + 0.05, y1 - 0.05, n * 0.8), n * 12, 0.0135, 4, false), MAT.enamelRed, [0, 0, 0], [0, 0, 0], { noEdge: true });
+    add(g, cyl(1.606, 1.606, y1 - y0, 64, true), MAT.copper, [0, (y0 + y1) / 2, 0], [0, 0, 0], { noEdge: true });
+  }
 });
 part('kapton', { asm: 'col', home: [TX, 0, TZ], ex: [12, 0, 5] }, g => {
   add(g, cyl(1.64, 1.64, 0.6, 64, true), MAT.kapton, [0, Y_COIL + 0.1, 0]);
@@ -925,7 +932,7 @@ const INFO = {
   tube: { code: 'C-03', name: 'Tabung sensor', spec: [['Bahan', 'Akrilik cor'], ['Ukuran', 'OD 32 / ID 28 × 400 mm'], ['Celah pelampung', '1,5 mm radial']],
     fn: 'Rangka kumparan di bagian luar, pemandu pelampung dan sumur penenang di bagian dalam.',
     why: `Akrilik tidak magnetis dan tidak menghantar listrik, sehingga tidak menambah apa pun pada impedansi kumparan. Dinding tipis menjaga lilitan dekat dengan batang: kenaikan induktansi sebanding dengan $(d_\\text{batang}/D_\\text{kumparan})^2 = ${fmt(M.kFill, 3)}$.` },
-  coil: { code: 'C-04', name: 'Kumparan sensor', spec: [['Kawat', 'AWG30, Cu 0,255 mm, email grade-2'], ['Lilitan', `${D.N}, satu lapis, rapat`], ['Panjang', '130 mm (15–145 mm di atas dasar)'], ['Panjang kawat', `${fmt(M.wireLen, 1)} m`], ['R pada 20 °C', `${fmt(M.R20, 1)} Ω`], ['L tanpa inti', `${fmt(M.Lair * 1e3, 3)} mH`], ['L pada 0 / 10 cm', `${fmt(K.L0 * 1e3)} / ${fmt(K.L10 * 1e3)} mH`]],
+  coil: { code: 'C-04', name: 'Dua kumparan LVDT (P1+S1 bawah, P2+S2 atas)', spec: [['Kawat', 'AWG30, Cu 0,255 mm, email grade-2'], ['Lilitan', `${D.N}, satu lapis, rapat`], ['Panjang', '130 mm (15–145 mm di atas dasar)'], ['Panjang kawat', `${fmt(M.wireLen, 1)} m`], ['R pada 20 °C', `${fmt(M.R20, 1)} Ω`], ['L tanpa inti', `${fmt(M.Lair * 1e3, 3)} mH`], ['L pada 0 / 10 cm', `${fmt(K.L0 * 1e3)} / ${fmt(K.L10 * 1e3)} mH`]],
     fn: 'Mengubah posisi batang menjadi impedansi.',
     why: `Tanpa inti, $$L_\\text{udara} = \\frac{\\mu_0 N^2 A}{l + 0,45\\,D}$$ Batang ferit menaikkannya menjadi $$L = L_\\text{udara}\\left[1 + \\eta\\,(\\mu_\\text{app} - 1)\\left(\\frac{d}{D}\\right)^{2} F(b)\\right]$$ dengan $F(b)$ adalah bagian energi medan kumparan yang ditempati batang. Pada 19,8 kHz reaktansi $X_L = 2\\pi f L$ (${fmt(K.X10, 0)}–${fmt(K.X0, 0)} Ω) besarnya ${fmt(K.X10 / M.R20, 0)}–${fmt(K.X0 / M.R20, 0)}× resistansi tembaga, sehingga suhu tembaga hampir tidak berpengaruh. Lilit dengan bor berkecepatan rendah dan penghitung lilitan. Jumlah lilitan tidak harus tepat karena kalibrasi akan menyerapnya.`,
     live: () => { const v = liveVals(); return [['Isi batang $F(b)$', fmt(v.F, 3)], ['$L$ saat ini', `${fmt(v.L * 1e3, 3)} mH`], ['$X_L$ saat ini', `${fmt(v.X, 0)} Ω`], ['$R$ saat ini', `${fmt(v.R, 2)} Ω`]]; } },
@@ -1484,5 +1491,289 @@ setMode(false); renderPart(); refreshStatic(); renderChain(); resize();
 requestAnimationFrame(frame);
 window.__lvit = { S, P, K, select, setTab };
 </script>
+<style>
+#circ{position:fixed;inset:0;z-index:50;background:var(--studio-hi);display:none;grid-template-columns:minmax(0,1.55fr) minmax(340px,1fr);grid-template-rows:auto minmax(0,1fr);gap:12px;padding:14px max(16px,env(safe-area-inset-left,0px));}
+#circ.on{display:grid}
+#circ>header{grid-column:1/-1;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 14px}
+#circ h2{margin:0;font:600 18px/1.2 var(--f-ui);font-stretch:112%}
+#circ header p{margin:2px 0 0;font-size:13px;color:var(--ink-2)}
+#cSchem{padding:10px;overflow:auto;min-height:0}
+#cSchem svg{width:100%;min-width:900px;height:auto;display:block}
+#cSide{padding:14px 16px;overflow:auto;min-height:0}
+#cSide h3{margin:10px 0 4px;font:600 17px/1.25 var(--f-ui);font-stretch:112%}
+#cSide p{margin:6px 0;color:var(--ink-2);font-size:14px;max-width:62ch}
+#cSide .flow{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font:12px var(--f-mono);margin:8px 0}
+#cSide .flow span{background:var(--card-2);border-radius:8px;padding:3px 7px}
+#cSide .flow i{color:var(--ink-3);font-style:normal}
+#cSide .eq{font:12.5px/1.5 var(--f-mono);background:var(--card-2);border-radius:10px;padding:8px 11px;margin:8px 0;color:var(--ink)}
+.bchips{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 8px}
+.bchips .btn{padding:5px 10px}
+.wv{width:100%;height:150px;display:block;background:#fff;border:1px solid var(--edge);border-radius:10px;margin:4px 0 2px}
+.cap{font-size:12px;color:var(--ink-3);margin:0 0 8px!important}
+#cSchem .blk{fill:#fff;stroke:var(--edge-2);stroke-width:1.5;stroke-dasharray:6 4;cursor:pointer}
+#cSchem .blk.sel{stroke:var(--accent);stroke-width:2.5;stroke-dasharray:none;fill:var(--accent-soft);fill-opacity:.45}
+#cSchem text{font:11px var(--f-mono);fill:var(--ink-2)}
+#cSchem .bt{font:600 13px var(--f-ui);fill:var(--ink)}
+#cSchem .w{fill:none;stroke:#2a2b30;stroke-width:1.6}
+#cSchem .sig{fill:none;stroke:var(--s-meter);stroke-width:2.4}
+#cSchem .part{fill:#fff;stroke:#2a2b30;stroke-width:1.6}
+#cSchem .tp{fill:var(--s-true);stroke:#fff;stroke-width:1.5;cursor:pointer}
+#cSchem .dot{fill:#2a2b30}
+@media(max-width:900px){#circ{display:none;overflow:auto;grid-template-columns:1fr;grid-template-rows:auto}#circ.on{display:grid}}
+</style>
+<div id="circ" role="dialog" aria-label="Skema rangkaian">
+  <header class="card"><div><h2>Skema rangkaian LVDT dua kumparan</h2><p>Klik blok atau titik uji TP untuk melihat aliran sinyal dan bentuk gelombangnya.</p></div>
+    <div class="row"><label class="slider" for="cx">Posisi inti <input id="cx" type="range" min="0" max="1" step="0.01" value="0.5"></label><span class="ro key" style="min-width:96px"><b>Level</b><span id="cLv">–</span></span><button class="btn primary" id="cClose" type="button">Kembali ke model 3D</button></div></header>
+  <div id="cSchem" class="card"></div>
+  <aside id="cSide" class="card"></aside>
+</div>
+<script>
+(() => {
+const $ = s => document.querySelector(s), f = (x, d = 2) => x.toFixed(d).replace('.', ',');
+const RANGE = 5;  // cm pada skala meter (sesuai skema: 0–5 cm)
+const C = { R1: 10e3, R2: 10e3, C1: 10e-9, R3: 1e3, C4: 33e-9, Vcc: 9, Vs: 3 };
+const fosc = 1.44 / ((C.R1 + 2 * C.R2) * C.C1), T = 1 / fosc;
+const tH = 0.693 * (C.R1 + C.R2) * C.C1, tL = 0.693 * C.R2 * C.C1, Vhi = C.Vcc - 1.7;
+// ---- simulasi NE555 → AC coupling → RC (R3,C4) ----
+const N = 360, NP = 3;
+function sim() {
+  const dt = T / (N / NP), sq = [], cap = [];
+  const per = k => { const t = ((k * dt) % T + T) % T; return t < tH ? 1 : 0; };
+  for (let k = 0; k < N; k++) {
+    const t = (k * dt) % T;
+    sq.push(t < tH ? Vhi : 0.1);
+    cap.push(t < tH ? C.Vcc - (C.Vcc - 3) * Math.exp(-t / ((C.R1 + C.R2) * C.C1)) : 6 * Math.exp(-(t - tH) / (C.R2 * C.C1)));
+  }
+  const mean = sq.reduce((a, b) => a + b) / N, tau = C.R3 * C.C4;
+  let y = 0; const out = [];
+  for (let r = 0; r < 12; r++) for (let k = 0; k < N; k++) { const x = sq[k] - mean; y += (x - y) * dt / (tau + dt); if (r === 11) out.push(y); }
+  return { sq, cap, out };
+}
+const SIM = sim(), VP = Math.max(...SIM.out.map(Math.abs));
+const w = SIM.out.map(v => v / VP);                            // gelombang satuan di TP2
+// ---- model LVDT: u = 0..1 posisi inti, amplitudo sekunder (asumsi k) ----
+const amp = u => ({ top: C.Vs * (0.15 + 0.7 * u), bot: C.Vs * (0.85 - 0.7 * u) });
+const dc = a => a / Math.PI;                                    // rata-rata setengah gelombang
+const G = 5 * Math.PI / (1.4 * C.Vs), V0 = G * 0.7 * C.Vs / Math.PI;
+const vout = u => { const a = amp(u); return G * (dc(a.top) - dc(a.bot)) + V0; };
+const half = a => w.map(v => Math.max(0, v * a));
+// ---- kanvas ----
+function wave(id, o) {
+  const cv = $(id), r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  cv.width = r.width * d; cv.height = r.height * d;
+  const g = cv.getContext('2d'); g.scale(d, d);
+  const W = r.width, H = r.height, L = 40, B = 18, Tp = 8, y = v => Tp + (H - Tp - B) * (1 - (v - o.min) / (o.max - o.min));
+  g.font = '10px "Fragment Mono",monospace'; g.fillStyle = '#676b74'; g.strokeStyle = 'rgba(24,26,34,.09)';
+  for (const v of o.ticks) { g.beginPath(); g.moveTo(L, y(v)); g.lineTo(W - 6, y(v)); g.stroke(); g.textAlign = 'right'; g.fillText(f(v, o.dp ?? 1), L - 4, y(v) + 3); }
+  g.textAlign = 'left'; g.fillText(o.xl, L, H - 4);
+  o.s.forEach((s, i) => {
+    g.strokeStyle = s.c; g.lineWidth = s.lw || 1.8; g.setLineDash(s.dash || []); g.beginPath();
+    s.y.forEach((v, k) => { const px = L + (W - L - 6) * (s.x ? s.x[k] : k / (s.y.length - 1)); k ? g.lineTo(px, y(v)) : g.moveTo(px, y(v)); }); g.stroke(); g.setLineDash([]);
+    g.fillStyle = s.c; g.fillRect(L + 6 + i * 118, Tp + 3, 10, 3); g.fillStyle = '#555963'; g.fillText(s.n, L + 20 + i * 118, Tp + 8);
+  });
+  if (o.mark != null) { const px = L + (W - L - 6) * o.mark; g.strokeStyle = '#c0343c'; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(px, Tp); g.lineTo(px, H - B); g.stroke(); g.setLineDash([]); }
+}
+const xs = Array.from({ length: 101 }, (_, i) => i / 100), tm = SIM.sq.map((_, k) => k / (N - 1));
+const ORG = '#d0761f', PER = '#5a5fd0', GRN = '#1d7f53', RED = '#c0343c', GRY = '#676b74';
+// ---- definisi blok ----
+const BL = {
+  A: { t: 'A · Osilator NE555', tp: ['TP1', 'TP2'], flow: ['+9 V', 'NE555 (astabil)', 'TP1 kotak', 'C3 + R3·C4', 'TP2 sinus'],
+    d: `NE555 berosilasi bebas. R1, R2, dan C1 menentukan frekuensi dan duty cycle. C3 (4,7 µF) membuang komponen DC, lalu R3 (1 kΩ) dan C4 (33 nF) membulatkan gelombang kotak menjadi mendekati sinus untuk menggerakkan kumparan primer.`,
+    eq: () => `f = 1,44 / ((R1 + 2·R2)·C1) = ${f(fosc / 1e3)} kHz\nt<sub>H</sub> = 0,693·(R1+R2)·C1 = ${f(tH * 1e6, 0)} µs\nt<sub>L</sub> = 0,693·R2·C1 = ${f(tL * 1e6, 0)} µs\nτ = R3·C4 = ${f(C.R3 * C.C4 * 1e6, 0)} µs  (f<sub>c</sub> ≈ ${f(1 / (2 * Math.PI * C.R3 * C.C4) / 1e3)} kHz)`,
+    c1: ['Pin 3 (TP1) dan tegangan C1 (pin 2/6)', 'satu periode = ' + f(T * 1e6, 0) + ' µs', () => ({ min: 0, max: 9, ticks: [0, 3, 6, 9], xl: 't, 3 periode', s: [{ y: SIM.sq, c: ORG, n: 'TP1 pin 3', x: tm }, { y: SIM.cap, c: GRY, n: 'V C1', x: tm, lw: 1.4 }] })],
+    c2: ['TP2: sinyal penggerak primer', 'setelah C3 dan R3·C4; amplitudo ' + f(VP) + ' V puncak', () => ({ min: -1.5, max: 1.5, ticks: [-1, 0, 1], xl: 't, 3 periode', s: [{ y: SIM.out, c: PER, n: 'TP2', x: tm }] })] },
+  B: { t: 'B · LVDT dua kumparan', tp: ['TP3', 'TP4'], flow: ['TP2', 'P2 + P1 (seri)', 'inti ferit bergerak', 'S2 → TP3', 'S1 → TP4'],
+    d: `Kumparan primer P1 dan P2 dihubung seri dan dialiri sinyal TP2. Inti ferit di dalam pelampung menggeser kopling magnet: makin tinggi air, makin banyak inti berada di kumparan atas, sehingga S2 naik dan S1 turun. Pada posisi tengah keduanya sama besar.`,
+    eq: () => { const a = amp(+$('#cx').value); return `u = x / ${RANGE} cm = ${f(+$('#cx').value)}\nV<sub>S2</sub> = ${f(a.top)} V pk   V<sub>S1</sub> = ${f(a.bot)} V pk\nV<sub>S2</sub> − V<sub>S1</sub> = ${f(a.top - a.bot)} V pk  (nol di tengah)`; },
+    c1: ['TP3 (S2) dan TP4 (S1) pada posisi inti sekarang', 'fase sama, amplitudo berlawanan arah', () => { const a = amp(+$('#cx').value); return { min: -3, max: 3, ticks: [-3, 0, 3], xl: 't, 3 periode', s: [{ y: w.map(v => v * a.top), c: ORG, n: 'S2 (atas)', x: tm }, { y: w.map(v => v * a.bot), c: PER, n: 'S1 (bawah)', x: tm }] }; }],
+    c2: ['Amplitudo sekunder terhadap posisi inti', 'garis merah: posisi sekarang', () => ({ min: 0, max: 3, ticks: [0, 1, 2, 3], xl: 'posisi inti 0 → ' + RANGE + ' cm', mark: +$('#cx').value, s: [{ y: xs.map(u => amp(u).top), c: ORG, n: 'S2 (atas)', x: xs }, { y: xs.map(u => amp(u).bot), c: PER, n: 'S1 (bawah)', x: xs }] })] },
+  C: { t: 'C · Penyearah presisi dan filter', tp: ['TP5', 'TP6'], flow: ['TP3 / TP4', 'D1 + IC1 (op-amp)', 'setengah gelombang', 'R4·C5', 'VDC2 / VDC1'],
+    d: `Dioda 1N4148 sendirian membuang 0,6 V dan membuat sinyal kecil tak terbaca. Dengan dioda di dalam loop umpan balik op-amp IC1A dan IC1B (TL072 atau LM358), jatuh tegangan dioda dikompensasi sehingga sinyal AC diubah menjadi tegangan DC yang sebanding dengan amplitudonya. Satu jalur untuk S2 (VDC2), satu untuk S1 (VDC1).`,
+    eq: () => { const a = amp(+$('#cx').value); return `V<sub>DC</sub> ≈ V<sub>pk</sub> / π  (rata-rata setengah gelombang)\nVDC2 = ${f(dc(a.top))} V    VDC1 = ${f(dc(a.bot))} V`; },
+    c1: ['Jalur atas: S2 masuk, keluaran penyearah, dan VDC2', 'garis putus-putus = rata-rata (VDC2)', () => { const a = amp(+$('#cx').value); return { min: -3, max: 3, ticks: [-3, 0, 3], xl: 't, 3 periode', s: [{ y: w.map(v => v * a.top), c: GRY, n: 'S2 masuk', x: tm, lw: 1.2 }, { y: half(a.top), c: ORG, n: 'disearahkan', x: tm }, { y: tm.map(() => dc(a.top)), c: RED, n: 'VDC2', x: tm, dash: [5, 3] }] }; }],
+    c2: ['Jalur bawah: S1 masuk, keluaran penyearah, dan VDC1', 'garis putus-putus = rata-rata (VDC1)', () => { const a = amp(+$('#cx').value); return { min: -3, max: 3, ticks: [-3, 0, 3], xl: 't, 3 periode', s: [{ y: w.map(v => v * a.bot), c: GRY, n: 'S1 masuk', x: tm, lw: 1.2 }, { y: half(a.bot), c: PER, n: 'disearahkan', x: tm }, { y: tm.map(() => dc(a.bot)), c: RED, n: 'VDC1', x: tm, dash: [5, 3] }] }; }] },
+  D: { t: 'D · Penguat diferensial dan kalibrasi', tp: ['TP7'], flow: ['VDC2', 'R6 → +', 'IC2', 'VDC1', 'R7 → −', 'TP7 V<sub>out</sub>'],
+    d: `IC2 mengurangkan VDC1 dari VDC2 dan menguatkan selisihnya. Trimpot ZERO menggeser keluaran ke 0 V pada 0 cm, dan RV2 (50 kΩ) mengatur gain sehingga 5 cm tepat menghasilkan 5 V. Catatan: tanda selisih di sini dibalik terhadap rumus di gambar (VDC1 − VDC2) agar meter naik saat air naik; atau tukar kabel S1 dan S2.`,
+    eq: () => `V<sub>out</sub> = (R<sub>f</sub>/R<sub>in</sub>)·(VDC2 − VDC1) + V<sub>zero</sub>\nGain terhitung = ${f(G)}  →  R<sub>f</sub> = ${f(G * 10, 1)} kΩ (R<sub>in</sub> = 10 kΩ, RV2 maks 50 kΩ)\nV<sub>zero</sub> = ${f(V0)} V\nV<sub>out</sub> sekarang = ${f(vout(+$('#cx').value))} V`,
+    c1: ['VDC1, VDC2, dan V<sub>out</sub> terhadap posisi inti', 'garis merah: posisi sekarang', () => ({ min: 0, max: 5, ticks: [0, 1, 2, 3, 4, 5], xl: 'posisi inti 0 → ' + RANGE + ' cm', mark: +$('#cx').value, s: [{ y: xs.map(u => dc(amp(u).top)), c: ORG, n: 'VDC2', x: xs, lw: 1.3 }, { y: xs.map(u => dc(amp(u).bot)), c: PER, n: 'VDC1', x: xs, lw: 1.3 }, { y: xs.map(vout), c: GRN, n: 'Vout', x: xs, lw: 2.4 }] })] },
+  E: { t: 'E · Meter PMMC 0–1 mA', tp: [], flow: ['TP7 V<sub>out</sub>', 'R<sub>seri</sub> 5 kΩ', 'PMMC', 'skala cm'],
+    d: `Meter kumparan putar 0–1 mA dengan resistor seri membaca arus yang sebanding dengan V<sub>out</sub>. Skala meter dicetak dalam cm, jadi jarum langsung menunjukkan level air. Potensiometer 1 kΩ, R8 dan RV3 menyetel titik akhir skala.`,
+    eq: () => { const v = vout(+$('#cx').value); return `R<sub>seri</sub> = V<sub>out</sub> / I<sub>FSD</sub> = 5 V / 1 mA = 5 kΩ\nI = ${f(v / 5)} mA   →   ${f(+$('#cx').value * RANGE)} cm`; },
+    c1: ['Arus meter terhadap level', 'garis merah: posisi sekarang', () => ({ min: 0, max: 1, ticks: [0, .25, .5, .75, 1], dp: 2, xl: 'level 0 → ' + RANGE + ' cm', mark: +$('#cx').value, s: [{ y: xs.map(u => vout(u) / 5), c: GRN, n: 'I (mA)', x: xs }] })] },
+};
+// ---- skema SVG ----
+const ln = (p, c = 'w') => `<polyline class="${c}" points="${p}"/>`, tx = (x, y, s, a = 'start') => `<text x="${x}" y="${y}" text-anchor="${a}">${s}</text>`;
+const res = (x, y, v, lab) => `<rect class="part" x="${v ? x - 6 : x}" y="${v ? y : y - 6}" width="${v ? 12 : 36}" height="${v ? 36 : 12}"/>` + tx(v ? x + 12 : x + 18, v ? y + 22 : y - 10, lab, v ? 'start' : 'middle');
+const gnd = (x, y) => `<polyline class="w" points="${x - 9},${y} ${x + 9},${y}"/><polyline class="w" points="${x - 5},${y + 4} ${x + 5},${y + 4}"/>`;
+const cap = (x, y, lab) => `<polyline class="w" points="${x},${y - 7} ${x},${y + 7}"/><polyline class="w" points="${x + 6},${y - 7} ${x + 6},${y + 7}"/>` + tx(x + 3, y - 12, lab, 'middle');
+const capv = (x, y, lab) => `<polyline class="w" points="${x - 8},${y} ${x + 8},${y}"/><polyline class="w" points="${x - 8},${y + 6} ${x + 8},${y + 6}"/>` + tx(x + 12, y + 5, lab);
+const dio = (x, y, lab) => `<polygon class="part" points="${x},${y - 8} ${x},${y + 8} ${x + 14},${y}"/><polyline class="w" points="${x + 14},${y - 8} ${x + 14},${y + 8}"/>` + tx(x + 8, y - 13, lab, 'middle');
+const opa = (x, y, lab) => `<polygon class="part" points="${x},${y - 32} ${x},${y + 32} ${x + 70},${y}"/>` + tx(x + 6, y - 11, '−') + tx(x + 6, y + 21, '+') + tx(x + 30, y + 3, lab.split('|')[0]) + tx(x + 30, y + 15, lab.split('|')[1] || '');
+const dotp = (x, y) => `<circle class="dot" cx="${x}" cy="${y}" r="3"/>`;
+const tp = (x, y, n) => `<g data-tp="${n}"><circle class="tp" cx="${x}" cy="${y}" r="6.5"/>${tx(x, y - 11, n, 'middle')}</g>`;
+function rect(cy, id, tag) {   // satu jalur penyearah, pusat y = cy
+  return dio(10, cy, 'D1') + ln(`24,${cy} 62,${cy} 62,${cy - 15} 80,${cy - 15}`) + ln(`0,${cy} 10,${cy}`) + opa(80, cy, 'IC1' + id + '|TL072') + ln(`62,${cy + 15} 80,${cy + 15}`) + ln(`62,${cy + 15} 62,${cy + 40}`) + gnd(62, cy + 40)
+    + ln(`150,${cy} 168,${cy} 168,${cy - 52} 62,${cy - 52} 62,${cy - 15}`) + dio(100, cy - 52, 'D' + (id === 'A' ? 2 : 4)).replace(/D[24]/, '') + tx(110, cy - 60, 'D umpan balik', 'middle')
+    + ln(`168,${cy} 200,${cy}`) + cap(200, cy, 'C' + (id === 'A' ? 5 : 6)) + ln(`206,${cy} 262,${cy}`) + dotp(236, cy) + ln(`236,${cy} 236,${cy + 14}`) + res(236, cy + 14, 1, 'R' + (id === 'A' ? 4 : 5)).replace('x="230"', 'x="230"') + ln(`236,${cy + 50} 236,${cy + 58}`) + gnd(236, cy + 58)
+    + tx(262, cy - 8, tag, 'end') + `<text x="60" y="${cy + 62}">1N4148 · TL072/LM358</text>`;
+}
+function schem() {
+  return `<svg viewBox="0 0 1400 640" role="img" aria-label="Skema rangkaian lengkap">
+<defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#5a5fd0"/></marker></defs>
+<rect class="blk" data-b="A" x="8" y="30" width="330" height="580" rx="14"/><text class="bt" x="22" y="52">A · Osilator NE555</text>
+<rect class="blk" data-b="B" x="352" y="30" width="236" height="580" rx="14"/><text class="bt" x="366" y="52">B · LVDT dua kumparan</text>
+<rect class="blk" data-b="C" x="602" y="30" width="300" height="400" rx="14"/><text class="bt" x="616" y="52">C · Penyearah presisi + filter</text>
+<rect class="blk" data-b="D" x="916" y="30" width="262" height="580" rx="14"/><text class="bt" x="930" y="52">D · Penguat diferensial</text>
+<rect class="blk" data-b="E" x="1192" y="30" width="200" height="580" rx="14"/><text class="bt" x="1206" y="52">E · Meter 0–1 mA</text>
+<g transform="translate(0,50) scale(.93)">
+ ${ln('40,60 290,60')}${tx(40, 52, '+9 V')}${ln('67,60 67,80')}${res(67, 80, 1, 'R1 10k')}${ln('67,116 67,150')}${dotp(67, 150)}${ln('67,150 130,150')}${res(67, 150, 1, 'R2 10k')}${ln('67,186 67,230')}${dotp(67, 230)}
+ ${ln('67,230 100,230 100,190 130,190')}${ln('100,215 130,215')}${dotp(100, 215)}${ln('67,230 67,262')}${capv(67, 262, 'C1 10n')}${ln('67,268 67,300')}${gnd(67, 300)}
+ <rect class="part" x="130" y="110" width="92" height="140" rx="4"/>${tx(176, 168, 'NE555', 'middle')}${tx(134, 154, '7')}${tx(134, 194, '6')}${tx(134, 219, '2')}${tx(204, 154, '3')}${tx(204, 219, '5')}
+ ${ln('150,110 150,60')}${ln('200,110 200,60')}${dotp(150, 60)}${dotp(200, 60)}${ln('175,250 175,300')}${gnd(175, 300)}
+ ${ln('222,150 252,150')}${cap(252, 150, 'C3 4,7µ')}${ln('258,150 282,150')}${res(282, 150, 0, 'R3 1k')}${ln('318,150 352,150')}${dotp(340, 150)}${ln('340,150 340,190')}${capv(340, 190, '')}${tx(300, 213, 'C4 33n')}${ln('340,196 340,230')}${gnd(340, 230)}
+ ${ln('222,215 240,215 240,238')}${capv(240, 238, 'C2 10n')}${ln('240,244 240,280')}${gnd(240, 280)}${tx(40, 360, 'f = 1,44 / ((R1+2·R2)·C1) ≈ 4,8 kHz')}${tp(236, 150, 'TP1')}</g>
+<g transform="translate(345,40)">
+ <rect class="part" x="70" y="40" width="80" height="500" rx="10" fill-opacity=".4"/>
+ <rect class="part" x="56" y="100" width="108" height="130" rx="6" fill="#f3d9c4"/><rect class="part" x="56" y="330" width="108" height="130" rx="6" fill="#f3d9c4"/>
+ ${[...Array(10)].map((_, i) => `<polyline class="w" stroke-width=".8" points="56,${112 + i * 12} 164,${112 + i * 12}"/><polyline class="w" stroke-width=".8" points="56,${342 + i * 12} 164,${342 + i * 12}"/>`).join('')}
+ <rect id="rod" x="100" y="170" width="20" height="220" fill="#2a2b30" rx="3"/>
+ ${tx(110, 90, 'Koil Atas', 'middle')}${tx(110, 480, 'Koil Bawah', 'middle')}${tx(176, 168, 'P2+S2')}${tx(176, 398, 'P1+S1')}${tx(190, 292, 'inti ferit')}
+ ${ln('30,150 56,150')}${ln('56,215 30,215 30,345 56,345')}${ln('56,450 30,450 30,520')}${gnd(30, 520)}${tx(18, 140, 'P2')}${tx(18, 338, 'P1')}${ln('0,150 30,150')}${dotp(30, 150)}
+ ${ln('164,120 220,120')}${ln('164,215 186,215 186,232')}${gnd(186, 232)}${tx(196, 112, 'S2')}${ln('164,350 220,350')}${ln('164,445 186,445 186,462')}${gnd(186, 462)}${tx(196, 342, 'S1')}</g>
+${ln('322,190 345,190', 'sig')}${ln('565,160 602,160', 'sig')}${ln('565,390 602,390', 'sig')}${tp(375, 190, 'TP2').replace('<g data-tp="TP2">', '<g data-tp="TP2">')}
+<g transform="translate(602,40)">${rect(120, 'A', 'VDC2')}${rect(350, 'B', 'VDC1')}${tx(10, 100, 'S2')}${tx(10, 330, 'S1')}${tp(24, 120, 'TP3')}${tp(24, 350, 'TP4')}${tp(236, 120, 'TP5')}${tp(236, 350, 'TP6')}</g>
+${ln('864,160 916,160 ', 'sig')}${ln('864,390 916,390', 'sig')}${tx(868, 150, 'VDC2')}${tx(868, 380, 'VDC1')}
+<g transform="translate(916,40)">
+ ${ln('0,120 30,120 30,200 66,200')}${res(66, 200, 0, 'R6 10k')}${ln('102,200 130,200')}${ln('0,350 30,350 30,290 66,290')}${res(66, 290, 0, 'R7 10k')}${ln('102,290 118,290 118,262 130,262')}${ln('118,200 118,222 130,222')}
+ ${ln('130,222 130,222')}<polygon class="part" points="130,190 130,290 215,240"/>${tx(136, 214, '+')}${tx(136, 274, '−')}${tx(160, 244, 'IC2')}${tx(150, 256, 'LM358', 'middle')}
+ ${ln('215,240 245,240')}${dotp(232, 240)}${ln('232,240 232,330 140,330 140,285 130,285')}${res(190, 330, 0, 'RV2 50k')}${tx(140, 350, 'Span / gain (Rf)')}
+ ${ln('118,200 118,150')}${res(112, 150, 0, 'trim 10k')}${ln('148,150 160,150')}${gnd(160, 150)}${tx(60, 140, 'ZERO offset')}
+ ${tx(30, 400, 'Vout = (Rf/Rin)·(VDC2 − VDC1)')}${tx(245, 230, 'TP7', 'middle')}${tp(245, 240, 'TP7')}</g>
+${ln('1161,280 1192,280', 'sig')}
+<g transform="translate(1192,40)">
+ ${ln('0,240 20,240')}${res(20, 240, 0, 'Rseri 5k')}${ln('56,240 100,240 100,330')}
+ <rect class="part" x="30" y="90" width="150" height="110" rx="8"/><path d="M50 185 A 62 62 0 0 1 160 185" fill="none" stroke="#555963" stroke-width="1.5"/>
+ ${[0, 1, 2, 3, 4, 5].map(i => { const a = (-50 + i * 20) * Math.PI / 180; return `<polyline class="w" points="${105 + 66 * Math.sin(a)},${200 - 66 * Math.cos(a) + 8} ${105 + 76 * Math.sin(a)},${200 - 76 * Math.cos(a) + 8}"/>` + tx(105 + 88 * Math.sin(a), 205 - 88 * Math.cos(a), i, 'middle'); }).join('')}
+ <polyline id="needle" class="w" stroke="#c0343c" stroke-width="2" points="105,200 105,138"/>${tx(105, 190, 'cm', 'middle')}${tx(105, 84, 'PMMC 0–1 mA', 'middle')}
+ ${ln('100,330 100,350')}${gnd(100, 350)}${tx(20, 400, 'R8 4,7k + pot 1k + RV3 1k')}${tx(20, 418, '(penyetel ujung skala)')}</g>
+</svg>`;
+}
+// ---- logika UI ----
+let sel = 'A';
+function render() {
+  const u = +$('#cx').value, b = BL[sel];
+  $('#cLv').textContent = f(u * RANGE) + ' cm';
+  $('#rod').setAttribute('y', 270 - 200 * u);
+  $('#needle').setAttribute('transform', `rotate(${-50 + 100 * Math.min(1, Math.max(0, vout(u) / 5))} 105 200)`);
+  const ch = (k, o) => o ? `<p><strong>${o[0]}</strong></p><canvas class="wv" id="${k}" role="img" aria-label="${o[0].replace(/<[^>]+>/g, '')}"></canvas><p class="cap">${o[1]}</p>` : '';
+  $('#cSide').innerHTML = `<div class="bchips">${Object.keys(BL).map(k => `<button class="btn" data-sb="${k}" aria-pressed="${k === sel}">${k}</button>`).join('')}</div>
+   <h3>${b.t}</h3><p>${b.d}</p><div class="flow">${b.flow.map(x => `<span>${x}</span>`).join('<i>→</i>')}</div><div class="eq">${b.eq().replace(/\n/g, '<br>')}</div>${ch('w1', b.c1)}${ch('w2', b.c2)}`;
+  if (b.c1) wave('#w1', b.c1[2]()); if (b.c2) wave('#w2', b.c2[2]());
+  document.querySelectorAll('#cSchem .blk').forEach(e => e.classList.toggle('sel', e.dataset.b === sel));
+}
+$('#cSchem').innerHTML = schem();
+$('#cSchem').addEventListener('click', e => { const t = e.target.closest('[data-tp]'), k = e.target.closest('[data-b]'); const m = { TP1: 'A', TP2: 'A', TP3: 'B', TP4: 'B', TP5: 'C', TP6: 'C', TP7: 'D' }; if (t) sel = m[t.dataset.tp]; else if (k) sel = k.dataset.b; render(); });
+$('#cSide').addEventListener('click', e => { const b = e.target.closest('[data-sb]'); if (b) { sel = b.dataset.sb; render(); } });
+$('#cx').addEventListener('input', render);
+const open = v => { $('#circ').classList.toggle('on', v); if (v) render(); };
+$('#bCirc').addEventListener('click', () => open(true)); $('#cClose').addEventListener('click', () => open(false));
+addEventListener('keydown', e => { if (e.key === 'Escape') open(false); }); addEventListener('resize', () => $('#circ').classList.contains('on') && render());
+})();
+</script>
+
+<style>
+#wind{position:fixed;inset:0;z-index:50;background:var(--studio-hi);display:none;grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);grid-template-rows:auto minmax(0,1fr);gap:12px;padding:14px max(16px,env(safe-area-inset-left,0px))}
+#wind.on{display:grid}
+#wind>header{grid-column:1/-1;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 14px}
+#wind h2{margin:0;font:600 18px/1.2 var(--f-ui);font-stretch:112%}
+#wStage{position:relative;overflow:hidden;min-height:300px;padding:0}
+#wStage canvas{display:block;width:100%;height:100%}
+#wLab{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#wSide{padding:14px 16px;overflow:auto}
+#wSide h3{margin:8px 0 4px;font:600 17px/1.25 var(--f-ui);font-stretch:112%}
+#wSide p,#wSide li{color:var(--ink-2);font-size:14px;max-width:62ch}
+#wSide ul{padding-left:18px;margin:6px 0}
+#wSide input[type=range]{width:100%;margin:10px 0}
+@media(max-width:900px){#wind.on{display:block;overflow:auto}#wStage{height:55vh}}
+</style>
+<div id="wind" role="dialog" aria-label="Proses lilitan">
+  <header class="card"><h2>Proses melilit satu kumparan LVDT</h2><button class="btn primary" id="wClose" type="button">Kembali ke model 3D</button></header>
+  <div id="wStage" class="card"><div id="wLab"></div></div>
+  <aside id="wSide" class="card">
+    <div class="row" id="wChips"></div>
+    <label class="slider" for="wT" style="margin-top:8px">Kemajuan <output id="wPct">0%</output></label>
+    <input id="wT" type="range" min="0" max="1" step="0.001" value="0" aria-label="Kemajuan proses lilitan">
+    <div class="row"><button class="btn" id="wPlay" type="button">Putar</button><button class="btn" id="wReset" type="button">Ulangi</button></div>
+    <h3 id="wH"></h3><p id="wP"></p>
+    <h4 class="eyebrow" style="margin:16px 0 4px">Ke mana kabel pergi</h4>
+    <ul id="wL"></ul>
+    <p class="note">Jumlah lilitan di model hanya ilustrasi. Kumparan atas dan bawah dililit dengan cara yang sama.</p>
+  </aside>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+const $ = s => document.querySelector(s), PI = Math.PI, L = 6.5;
+const PH = [[0, .4, '1 · Lilit primer (P)', 'Kawat email dililit rapat dari ujung bawah ke ujung atas, satu lapis.'],
+  [.4, .5, '2 · Lapisan pemisah', 'Pita Kapton dibungkus di atas primer. Lapisan ini memisahkan primer dari sekunder secara listrik.'],
+  [.5, .9, '3 · Lilit sekunder (S)', 'Kawat kedua dililit di atas lapisan pemisah, dari ujung atas ke ujung bawah.'],
+  [.9, 1, '4 · Sambungan kabel', 'Keempat ujung kawat disolder ke kabel dan dihubungkan ke rangkaian.']];
+const LEADS = [['P− (awal primer, bawah)', 'GND'], ['P+ (akhir primer, atas)', 'TP2, keluaran osilator NE555 lewat C3 dan R3·C4'], ['S+ (awal sekunder, atas)', 'D1 dan op-amp IC1 (penyearah presisi), titik TP3'], ['S− (akhir sekunder, bawah)', 'GND']];
+const el = $('#wStage'), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(36, 1, .1, 200);
+cam.position.set(9, 6, 14);
+const rd = new THREE.WebGLRenderer({ antialias: true, alpha: true }); rd.setPixelRatio(Math.min(devicePixelRatio, 1.75)); el.prepend(rd.domElement);
+const lr = new CSS2DRenderer({ element: $('#wLab') });
+const ctl = new OrbitControls(cam, rd.domElement); ctl.target.set(1.2, 3.4, 0); ctl.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0xd8dbe2, 1.3)); const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(8, 14, 10); scene.add(sun);
+const std = (c, r = .4, m = 0, x = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...x });
+const add = (g, m, p = [0, 0, 0]) => { const o = new THREE.Mesh(g, m); o.position.set(...p); scene.add(o); return o; };
+add(new THREE.CylinderGeometry(.4, .4, 11, 32), std(0x2a2b30, .5, .2), [0, 3.25, 0]);                                            // inti ferit
+add(new THREE.CylinderGeometry(.95, .95, 8.5, 48, 1, true), std(0xe2f6ff, .05, 0, { transparent: true, opacity: .2, side: THREE.DoubleSide }), [0, 3.25, 0]); // bobin
+class Helix extends THREE.Curve { constructor(r, a, b, n) { super(); Object.assign(this, { r, a, b, n }); } getPoint(t, o = new THREE.Vector3()) { const q = t * this.n * 2 * PI; return o.set(this.r * Math.cos(q), this.a + (this.b - this.a) * t, this.r * Math.sin(q)); } }
+const SEG = 900;
+function winding(r, a, b, n, color) {
+  const g = new THREE.TubeGeometry(new Helix(r, a, b, n), SEG, .05, 6, false), m = add(g, std(color, .3, .9));
+  m.userData = { per: g.index.count / SEG, curve: new Helix(r, a, b, n) }; return m;
+}
+const prim = winding(1.02, 0, L, 48, 0xc07a4a), sec = winding(1.2, L, 0, 64, 0x8f4a3a);
+const ins = add(new THREE.CylinderGeometry(1.1, 1.1, L, 48, 1, true), std(0xd99a3a, .4, 0, { transparent: true, opacity: .8, side: THREE.DoubleSide }), [0, L / 2, 0]);
+const head = add(new THREE.SphereGeometry(.14, 16, 16), std(0x5a5fd0, .3));
+const ends = [[1.02, 0, -.5], [1.02, L, -.5], [1.2, L, .5], [1.2, 0, .5]], dest = [[4.4, -1.4, -.5], [4.4, 8.4, -.5], [4.4, 6.9, .5], [4.4, .3, .5]];
+const leads = ends.map((e, i) => { const d = dest[i], dir = i < 2 ? -1 : 1, g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[e[0], e[1], 0], [e[0] + .5, e[1], e[2]], [3.2, d[1], e[2]], d].map(p => new THREE.Vector3(...p))), 40, .05, 6, false);
+  const m = add(g, std(i % 3 === 0 ? 0x2a2b30 : i === 1 ? 0xd23a32 : 0x1d7f53, .5)); m.userData.n = g.index.count;
+  const t = document.createElement('div'); t.className = 'tag'; t.style.transform = 'none'; t.innerHTML = `<code>${['P−', 'P+', 'S+', 'S−'][i]}</code>${LEADS[i][1].split(',')[0].split(' lewat')[0]}`;
+  const o = new CSS2DObject(t); o.position.set(...d); scene.add(o); return m; });
+const T = $('#wT');
+function draw(t) {
+  const f = (a, b) => Math.min(1, Math.max(0, (t - a) / (b - a))), p = f(0, .4), k = f(.4, .5), s = f(.5, .9), w = f(.9, 1);
+  const cut = (m, x) => m.geometry.setDrawRange(0, Math.floor(x * SEG) * m.userData.per);
+  cut(prim, p); cut(sec, s);
+  ins.visible = k > 0; ins.scale.y = Math.max(k, .001); ins.position.y = L * k / 2;
+  const h = t < .4 ? prim.userData.curve.getPoint(p) : t >= .5 && t < .9 ? sec.userData.curve.getPoint(s) : null;
+  head.visible = !!h && t > 0; if (h) head.position.copy(h);
+  leads.forEach((m, i) => { const x = i === 0 || i === 1 ? f(.9, 1) : f(.9, 1); m.geometry.setDrawRange(0, Math.floor(x * 40) * 36); m.visible = w > 0; });
+  const i = PH.findIndex(([a, b]) => t <= b || b === 1); $('#wH').textContent = PH[i][2]; $('#wP').textContent = PH[i][3];
+  $('#wL').innerHTML = w > 0 ? LEADS.map(l => `<li><b>${l[0]}</b> → ${l[1]}</li>`).join('') : '<li>Muncul di langkah 4.</li>';
+  $('#wPct').textContent = Math.round(t * 100) + '%'; $('#wChips').querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)));
+}
+$('#wChips').innerHTML = PH.map((q, i) => `<button class="btn" data-i="${i}" type="button">${q[2].split(' · ')[0]}</button>`).join('');
+$('#wChips').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) { T.value = PH[b.dataset.i][1]; draw(+T.value); } });
+T.addEventListener('input', () => draw(+T.value));
+let play = false, last = 0;
+$('#wPlay').addEventListener('click', () => { play = !play; $('#wPlay').textContent = play ? 'Jeda' : 'Putar'; if (play && +T.value >= 1) T.value = 0; });
+$('#wReset').addEventListener('click', () => { T.value = 0; draw(0); });
+const open = v => { $('#wind').classList.toggle('on', v); if (v) { size(); draw(+T.value); loop(0); } };
+function size() { const w = el.clientWidth, h = el.clientHeight; if (!w) return; rd.setSize(w, h, false); lr.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+new ResizeObserver(size).observe(el);
+function loop(ms) {
+  if (!$('#wind').classList.contains('on')) return;
+  if (play) { T.value = Math.min(1, +T.value + (ms - last) / 14000); draw(+T.value); if (+T.value >= 1) { play = false; $('#wPlay').textContent = 'Putar'; } }
+  last = ms; ctl.update(); rd.render(scene, cam); lr.render(scene, cam); requestAnimationFrame(loop);
+}
+$('#bWind').addEventListener('click', () => open(true)); $('#wClose').addEventListener('click', () => open(false));
+addEventListener('keydown', e => { if (e.key === 'Escape') open(false); });
+</script>
+
 </body>
 </html>
